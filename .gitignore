@@ -1,0 +1,19 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+data/raw/**
+data/interim/**
+data/processed/**
+!data/raw/.gitkeep
+!data/interim/.gitkeep
+!data/processed/.gitkeep
+.ipynb_checkpoints/
+outputs/figures/*.png
+*.parquet
+
+# 제출용 문서(hwpx/hwp)는 실수로도 이 repo에 들어가지 않도록 이중 차단
+*.hwpx
+*.hwp
+outputs/report/*.hwpx
+outputs/report/*.hwp
