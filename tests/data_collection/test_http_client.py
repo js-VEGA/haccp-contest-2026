@@ -27,7 +27,8 @@ def test_get_json_with_retry_retries_then_succeeds():
 
 
 def test_get_json_with_retry_raises_apierror_after_exhausting_retries():
-    with patch("src.data_collection.http_client.requests.get", side_effect=ConnectionError("boom")), \
+    with patch("src.data_collection.http_client.requests.get", side_effect=ConnectionError("boom")) as mock_get, \
          patch("src.data_collection.http_client.time.sleep"):
         with pytest.raises(ApiError):
             get_json_with_retry("http://example.com", max_retries=2)
+    assert mock_get.call_count == 2
