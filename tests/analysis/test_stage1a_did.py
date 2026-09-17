@@ -1,7 +1,8 @@
 import numpy as np
 import pandas as pd
 from src.analysis.stage1a_did import (
-    add_treatment_flag, build_design_matrix, fit_poisson, treatment_effect_summary,
+    add_treatment_flag, build_design_matrix, fit_negative_binomial, fit_poisson,
+    treatment_effect_summary,
 )
 
 
@@ -42,6 +43,15 @@ def test_build_design_matrix_has_expected_columns():
 
 def test_fit_poisson_returns_treated_coefficient_and_summary():
     result = fit_poisson(_toy_panel())
+    assert "treated" in result.params.index
+    summary = treatment_effect_summary(result)
+    assert set(summary.keys()) == {"coef", "ci_low", "ci_high", "pvalue", "irr"}
+    assert np.isfinite(summary["coef"])
+    assert summary["irr"] > 0
+
+
+def test_fit_negative_binomial_returns_treated_coefficient_and_summary():
+    result = fit_negative_binomial(_toy_panel())
     assert "treated" in result.params.index
     summary = treatment_effect_summary(result)
     assert set(summary.keys()) == {"coef", "ci_low", "ci_high", "pvalue", "irr"}
