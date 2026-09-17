@@ -48,3 +48,46 @@ def test_match_recalls_flags_certified_and_uncertified_companies():
     assert bool(result.iloc[0]["matched_haccp_company"]) is True
     assert bool(result.iloc[1]["haccp_certified_at_recall"]) is False
     assert bool(result.iloc[1]["matched_haccp_company"]) is False
+
+
+def test_build_haccp_lookup_does_not_create_empty_string_entry_for_null_company():
+    """company가 None/NaN인 행은 normalize_company_name이 "" 를 반환하는데,
+    이 ""를 lookup에 그대로 넣으면 회수 쪽 BSSHNM이 null인 레코드가 전부
+    이 키에 우연히 매칭되어버린다."""
+    haccp_df = pd.DataFrame([
+        {"company": None, "issuedate": "2020-01-01", "issueenddate": "2027-01-01"},
+        {"company": "정상업체", "issuedate": "2020-01-01", "issueenddate": "2027-01-01"},
+    ])
+    lookup = build_haccp_lookup(haccp_df)
+    assert "" not in lookup
+    assert "정상업체" in lookup
+
+
+def test_match_recalls_does_not_match_null_bsshnm_against_null_haccp_company():
+    """HACCP 쪽에 company가 null인 행이 있어도, 회수 쪽 BSSHNM이 null인 행을
+    그 행과 매칭시키면 안 된다(둘 다 정규화하면 "" 이 되기 때문)."""
+    haccp_df = pd.DataFrame([
+        {"company": None, "issuedate": "2020-01-01", "issueenddate": "2027-01-01"},
+    ])
+    recall_df = pd.DataFrame([
+        {"BSSHNM": None, "CRET_DTM": "2026-01-01 00:00:00"},
+    ])
+    result = match_recalls(recall_df, haccp_df)
+    assert bool(result.iloc[0]["matched_haccp_company"]) is False
+    assert bool(result.iloc[0]["haccp_certified_at_recall"]) is False
+
+
+def test_match_recalls_distinguishes_matched_company_from_certified_at_recall():
+    """matched_haccp_company(업체명이 HACCP 명단에 있음)와
+    haccp_certified_at_recall(그 회수 시점에 인증이 유효했음)은 서로 다른
+    질문이다. 인증 기간 밖에서 회수가 발생한 경우 전자는 True, 후자는
+    False 여야 한다."""
+    haccp_df = pd.DataFrame([
+        {"company": "(주)도야지식품", "issuedate": "2020-01-01", "issueenddate": "2022-01-01"},
+    ])
+    recall_df = pd.DataFrame([
+        {"BSSHNM": "(주)도야지식품", "CRET_DTM": "2026-01-01 00:00:00"},
+    ])
+    result = match_recalls(recall_df, haccp_df)
+    assert bool(result.iloc[0]["matched_haccp_company"]) is True
+    assert bool(result.iloc[0]["haccp_certified_at_recall"]) is False

@@ -35,7 +35,13 @@ def build_haccp_lookup(haccp_df: pd.DataFrame) -> dict:
     df["end_year"] = pd.to_numeric(df["issueenddate"].astype(str).str.slice(0, 4), errors="coerce")
     lookup: dict = {}
     for _, row in df.dropna(subset=["issue_year", "end_year"]).iterrows():
-        lookup.setdefault(row["_key"], []).append((int(row["issue_year"]), int(row["end_year"])))
+        key = row["_key"]
+        if not key:
+            # 정규화 결과가 빈 문자열(원본 업체명이 null/비문자열)인 행은
+            # 스킵한다. 이걸 그대로 넣으면 회수 데이터 쪽 BSSHNM이 null인
+            # 레코드가 전부 이 "" 키에 우연히 매칭되어버린다.
+            continue
+        lookup.setdefault(key, []).append((int(row["issue_year"]), int(row["end_year"])))
     return lookup
 
 
@@ -49,9 +55,14 @@ def match_recalls(recall_df: pd.DataFrame, haccp_df: pd.DataFrame) -> pd.DataFra
     df["_key"] = df["BSSHNM"].map(normalize_company_name)
     df["recall_year"] = pd.to_datetime(df["CRET_DTM"], errors="coerce").dt.year
     df["matched_haccp_company"] = df["_key"].isin(lookup.keys())
+    # 빈 문자열 키는 절대 매칭으로 치지 않는다(방어적 처리). build_haccp_lookup이
+    # ""를 lookup에 절대 넣지 않으므로 원칙적으로 위 isin에서 이미 False가
+    # 되지만, 명시적으로 한 번 더 강제해 향후 lookup 쪽 구현이 바뀌어도
+    # 안전하도록 한다.
+    df.loc[df["_key"] == "", "matched_haccp_company"] = False
     df["haccp_certified_at_recall"] = df.apply(
         lambda r: was_certified_in_year(lookup, r["_key"], r["recall_year"])
-        if pd.notna(r["recall_year"]) else False,
+        if pd.notna(r["recall_year"]) and r["_key"] != "" else False,
         axis=1,
     )
     return df
