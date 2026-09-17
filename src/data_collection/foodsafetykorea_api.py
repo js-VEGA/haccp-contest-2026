@@ -60,7 +60,8 @@ def fetch_all(service_id: str, api_key: str = None) -> pd.DataFrame:
         start = end + 1
 
     df = pd.DataFrame(records)
-    assert len(df) == total_count, f"{service_id} 수집건수 불일치: {len(df)} != {total_count}"
+    if len(df) != total_count:
+        raise ValueError(f"{service_id} 수집건수 불일치: {len(df)} != {total_count}")
     return df
 
 
