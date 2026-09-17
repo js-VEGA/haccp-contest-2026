@@ -9,6 +9,8 @@
 세 소스를 조인 가능하게 하려고 전남·광주를 합친 16개 단위로 통일한다.
 """
 
+import math
+
 STANDARD_SIDO = [
     "서울", "부산", "대구", "인천", "대전", "울산", "세종",
     "경기", "강원", "충북", "충남", "전북", "경북", "경남", "제주",
@@ -50,9 +52,12 @@ _NAME_MAP.update({s: s for s in STANDARD_SIDO})
 def normalize_sido(raw):
     """임의의 시도 표기(정식명칭/약칭/주소 문자열)를 16개 표준코드로 변환한다.
 
-    매칭 실패 시(예: "불명", 빈 문자열, None) None을 반환한다.
+    매칭 실패 시(예: "불명", 빈 문자열, None, pandas NaN) None을 반환한다.
     """
     if not raw:
+        return None
+    # pandas NaN and other float NaN values: bool(float('nan')) is True, so check explicitly
+    if isinstance(raw, float) and math.isnan(raw):
         return None
     raw = raw.strip()
     if raw in _NAME_MAP:

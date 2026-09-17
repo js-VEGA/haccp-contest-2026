@@ -1,3 +1,5 @@
+import math
+
 from src.preprocessing.region_codes import normalize_sido, STANDARD_SIDO
 
 
@@ -31,3 +33,9 @@ def test_normalize_sido_returns_none_for_unknown_or_missing():
     assert normalize_sido("불명") is None
     assert normalize_sido("") is None
     assert normalize_sido(None) is None
+
+
+def test_normalize_sido_handles_pandas_nan():
+    """Regression test: pandas NaN should not crash, should return None."""
+    assert normalize_sido(math.nan) is None
+    assert normalize_sido(float('nan')) is None
