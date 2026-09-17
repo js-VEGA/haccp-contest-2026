@@ -27,8 +27,12 @@ def normalize_company_name(name) -> str:
 def build_haccp_lookup(haccp_df: pd.DataFrame) -> dict:
     df = haccp_df.copy()
     df["_key"] = df["company"].map(normalize_company_name)
-    df["issue_year"] = pd.to_datetime(df["issuedate"], errors="coerce").dt.year
-    df["end_year"] = pd.to_datetime(df["issueenddate"], errors="coerce").dt.year
+    # pandas Timestamp의 상한은 2262-04-11이라 실제 API가 쓰는 "만료없음"
+    # 센티널 값인 2500-12-31 이 pd.to_datetime을 거치면 NaT가 되어 조용히
+    # 유실된다. issuedate/issueenddate는 항상 YYYY-MM-DD 형식이므로
+    # Timestamp를 거치지 않고 연도 문자열만 직접 추출한다.
+    df["issue_year"] = pd.to_numeric(df["issuedate"].astype(str).str.slice(0, 4), errors="coerce")
+    df["end_year"] = pd.to_numeric(df["issueenddate"].astype(str).str.slice(0, 4), errors="coerce")
     lookup: dict = {}
     for _, row in df.dropna(subset=["issue_year", "end_year"]).iterrows():
         lookup.setdefault(row["_key"], []).append((int(row["issue_year"]), int(row["end_year"])))

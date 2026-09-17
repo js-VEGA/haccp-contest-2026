@@ -19,6 +19,17 @@ def test_haccp_active_counts_dedups_company_within_validity_window():
     assert row_2010["haccp_count"] == 0
 
 
+def test_haccp_active_counts_treats_2500_sentinel_as_open_ended():
+    """실제 HACCP API는 만료없음을 issueenddate="2500-12-31" 로 표현한다.
+    pandas Timestamp 상한(2262-04-11)에 걸려 NaT 로 유실되지 않아야 한다."""
+    haccp_df = pd.DataFrame([
+        {"area1": "서울특별시", "company": "A사", "issuedate": "2020-01-01", "issueenddate": "2500-12-31"},
+    ])
+    counts = _haccp_active_counts(haccp_df)
+    row_2024 = counts[(counts.sido == "서울") & (counts.year == 2024)].iloc[0]
+    assert row_2024["haccp_count"] == 1
+
+
 def test_food_poisoning_counts_fills_zero_for_missing_combos():
     fp_df = pd.DataFrame([
         {"OCCRNC_AREA": "서울", "OCCRNC_YEAR": "2020", "OCCRNC_MM": "05",

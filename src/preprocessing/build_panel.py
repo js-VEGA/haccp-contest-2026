@@ -19,8 +19,12 @@ def _haccp_active_counts(haccp_df: pd.DataFrame) -> pd.DataFrame:
     """연도별로 유효했던(issuedate<=year<=issueenddate) 고유 업체 수를 시도별로 집계."""
     df = haccp_df.copy()
     df["sido"] = df["area1"].map(normalize_sido)
-    df["issue_year"] = pd.to_datetime(df["issuedate"], errors="coerce").dt.year
-    df["end_year"] = pd.to_datetime(df["issueenddate"], errors="coerce").dt.year
+    # pandas Timestamp의 상한은 2262-04-11이라 실제 API가 쓰는 "만료없음"
+    # 센티널 값인 2500-12-31 이 pd.to_datetime을 거치면 NaT가 되어 조용히
+    # 유실된다. issuedate/issueenddate는 항상 YYYY-MM-DD 형식이므로
+    # Timestamp를 거치지 않고 연도 문자열만 직접 추출한다.
+    df["issue_year"] = pd.to_numeric(df["issuedate"].astype(str).str.slice(0, 4), errors="coerce")
+    df["end_year"] = pd.to_numeric(df["issueenddate"].astype(str).str.slice(0, 4), errors="coerce")
     df = df.dropna(subset=["sido", "issue_year", "end_year"])
 
     rows = []

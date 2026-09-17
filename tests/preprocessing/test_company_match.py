@@ -25,6 +25,16 @@ def test_build_haccp_lookup_indexes_by_normalized_name():
     assert was_certified_in_year(lookup, "도야지식품", 2025) is False
 
 
+def test_build_haccp_lookup_treats_2500_sentinel_as_open_ended():
+    """실제 HACCP API는 만료없음을 issueenddate="2500-12-31" 로 표현한다.
+    pandas Timestamp 상한(2262-04-11)에 걸려 NaT 로 유실되지 않아야 한다."""
+    haccp_df = pd.DataFrame([
+        {"company": "도야지식품", "issuedate": "2020-01-01", "issueenddate": "2500-12-31"},
+    ])
+    lookup = build_haccp_lookup(haccp_df)
+    assert was_certified_in_year(lookup, "도야지식품", 2024) is True
+
+
 def test_match_recalls_flags_certified_and_uncertified_companies():
     haccp_df = pd.DataFrame([
         {"company": "(주)도야지식품", "issuedate": "2020-01-01", "issueenddate": "2027-01-01"},
