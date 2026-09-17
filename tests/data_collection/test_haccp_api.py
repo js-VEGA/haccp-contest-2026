@@ -30,3 +30,15 @@ def test_fetch_all_raises_on_mismatched_count():
             assert False, "예외가 발생해야 한다"
         except AssertionError as e:
             assert "수집건수 불일치" in str(e)
+
+
+def test_fetch_all_handles_totalcount_as_string():
+    """Regression test: real data.go.kr API returns totalCount as string, not int."""
+    page1 = {"body": {"items": [{"item": {"company": f"c{i}"}} for i in range(100)],
+                      "totalCount": "150", "pageNo": 1, "numOfRows": 100}}
+    page2 = {"body": {"items": [{"item": {"company": f"c{i}"}} for i in range(100, 150)],
+                      "totalCount": "150", "pageNo": 2, "numOfRows": 100}}
+    with patch("src.data_collection.haccp_api.fetch_page", side_effect=[page1, page2]):
+        df = haccp_api.fetch_all(api_key="dummy")
+    assert len(df) == 150
+    assert list(df.columns) == ["company"]

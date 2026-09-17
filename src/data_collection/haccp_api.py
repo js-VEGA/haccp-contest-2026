@@ -36,7 +36,7 @@ def _extract_items(payload: dict) -> list:
 
 def fetch_all(api_key: str = None) -> pd.DataFrame:
     first = fetch_page(1, api_key)
-    total_count = first["body"]["totalCount"]
+    total_count = int(first["body"]["totalCount"])
     records = _extract_items(first)
     total_pages = (total_count + PAGE_SIZE - 1) // PAGE_SIZE
     for page in range(2, total_pages + 1):
