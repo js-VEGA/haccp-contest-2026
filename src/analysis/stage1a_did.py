@@ -1,28 +1,34 @@
-"""Stage 1-A: 시도x연도 패널 Poisson/NegBin DiD.
+"""Stage 1-A: 시도x연도 패널 Poisson/NegBin 연관성 분석.
 
 statsmodels.api 를 통째로 임포트하지 않는다 (Global Constraints 참고) —
 필요한 GLM 서브모듈만 직접 임포트한다.
+
+설계 변경 이력 (2026-09-19, 실데이터 투입 후 발견):
+당초 "전년대비 인증업체수 5% 이상 증가 = 처치"라는 이분형 treated 플래그로
+DiD를 시도했으나, 실제 데이터에서는 2011~2025년의 모든 시도x연도 조합이
+예외 없이 이 기준을 충족해(성장률 최솟값 5.8%) treated가 사실상 "2010년
+여부"와 동일해지고, 연도 고정효과와 완전 선형종속되어 설계행렬이
+rank-deficient해지는 문제가 발생했다. HACCP 인증은 전국적으로 꾸준히
+증가하는 자발적 제도라 이분형 "처치" 개념 자체가 실제 데이터의 지역간
+정책 차이를 포착하지 못한다는 판단 하에, 이분형 treated 대신 연속형
+log(haccp_count)를 설명변수로 쓰는 연관성(association) 분석으로 전환한다.
+계수는 인과적 "처치 효과"가 아니라 "인증업체 밀도와 식중독 발생의 연관성"
+으로 해석해야 한다.
 """
 import numpy as np
 import pandas as pd
 from statsmodels.genmod.families import NegativeBinomial, Poisson
 from statsmodels.genmod.generalized_linear_model import GLM
 
-TREATMENT_THRESHOLD = 0.05  # 전년대비 인증업체수 5% 이상 증가 = 처치 (EDA 후 조정 가능)
-
-
-def add_treatment_flag(panel: pd.DataFrame, threshold: float = TREATMENT_THRESHOLD) -> pd.DataFrame:
-    df = panel.copy()
-    df["treated"] = (df["haccp_growth_rate"] >= threshold).astype(int)
-    df.loc[df["haccp_growth_rate"].isna(), "treated"] = 0
-    return df
-
 
 def build_design_matrix(panel: pd.DataFrame):
-    df = add_treatment_flag(panel)
+    df = panel.copy()
+    # log1p: 인증업체수가 0인 시도x연도 셀에서도 -inf가 발생하지 않도록 한다
+    # (실데이터에서는 최솟값이 8이라 영향이 미미하지만, 방어적으로 사용).
+    df["log_haccp_count"] = np.log1p(df["haccp_count"])
     sido_dummies = pd.get_dummies(df["sido"], prefix="sido", drop_first=True)
     year_dummies = pd.get_dummies(df["year"], prefix="year", drop_first=True)
-    X = pd.concat([df[["treated"]], sido_dummies, year_dummies], axis=1).astype(float)
+    X = pd.concat([df[["log_haccp_count"]], sido_dummies, year_dummies], axis=1).astype(float)
     X.insert(0, "const", 1.0)
     y = df["patients"].astype(float)
     return X, y
@@ -38,13 +44,13 @@ def fit_negative_binomial(panel: pd.DataFrame):
     return GLM(y, X, family=NegativeBinomial()).fit()
 
 
-def treatment_effect_summary(result) -> dict:
-    coef = result.params["treated"]
-    ci_low, ci_high = result.conf_int().loc["treated"]
+def association_summary(result) -> dict:
+    coef = result.params["log_haccp_count"]
+    ci_low, ci_high = result.conf_int().loc["log_haccp_count"]
     return {
         "coef": float(coef),
         "ci_low": float(ci_low),
         "ci_high": float(ci_high),
-        "pvalue": float(result.pvalues["treated"]),
+        "pvalue": float(result.pvalues["log_haccp_count"]),
         "irr": float(np.exp(coef)),
     }

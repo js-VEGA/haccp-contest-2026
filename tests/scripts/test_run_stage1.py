@@ -23,6 +23,6 @@ def test_main_runs_full_pipeline_and_saves_outputs(tmp_path, monkeypatch):
         run_stage1.main()
 
     assert (tmp_path / "data" / "processed" / "panel_sido_year.parquet").exists()
-    assert (tmp_path / "outputs" / "figures" / "fig3_parallel_trends.png").exists()
+    assert (tmp_path / "outputs" / "figures" / "fig3_haccp_density_trends.png").exists()
     assert (tmp_path / "outputs" / "report" / "stage1a_summary.csv").exists()
     assert (tmp_path / "outputs" / "report" / "stage1b_summary.csv").exists()

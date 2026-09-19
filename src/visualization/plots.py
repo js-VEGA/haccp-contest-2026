@@ -9,12 +9,15 @@ import matplotlib.pyplot as plt
 import pandas as pd
 
 
-def plot_parallel_trends(panel: pd.DataFrame, out_path: str) -> None:
-    """처치군(treated==1 을 한 번이라도 경험한 시도) vs 대조군의 연도별
-    평균 patients 추이를 그린다."""
-    ever_treated = set(panel.loc[panel["treated"] == 1, "sido"])
+def plot_certification_density_trends(panel: pd.DataFrame, out_path: str) -> None:
+    """시도별 시평균 HACCP 인증업체수 기준 상/하위 그룹의 연도별 평균
+    식중독 환자수 추이를 그린다. 기술통계용 시각화이며 DiD의 평행추세
+    가정을 검정하는 그림이 아니다 (연속형 연관성 분석으로 전환했으므로
+    이분형 처치/대조군 구분이 존재하지 않는다)."""
+    sido_avg = panel.groupby("sido")["haccp_count"].mean()
+    high_density = set(sido_avg[sido_avg >= sido_avg.median()].index)
     df = panel.copy()
-    df["group"] = df["sido"].apply(lambda s: "처치군" if s in ever_treated else "대조군")
+    df["group"] = df["sido"].apply(lambda s: "인증밀도 상위" if s in high_density else "인증밀도 하위")
     yearly = df.groupby(["group", "year"])["patients"].mean().reset_index()
 
     fig, ax = plt.subplots(figsize=(8, 5))
@@ -22,7 +25,7 @@ def plot_parallel_trends(panel: pd.DataFrame, out_path: str) -> None:
         ax.plot(sub["year"], sub["patients"], marker="o", label=group)
     ax.set_xlabel("연도")
     ax.set_ylabel("평균 식중독 환자수")
-    ax.set_title("Parallel Trends: 처치군 vs 대조군")
+    ax.set_title("HACCP 인증업체 밀도 상/하위 지역의 식중독 환자수 추이")
     ax.legend()
 
     out = Path(out_path)
