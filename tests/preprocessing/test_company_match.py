@@ -1,6 +1,7 @@
 import pandas as pd
 from src.preprocessing.company_match import (
     normalize_company_name, build_haccp_lookup, was_certified_in_year, match_recalls,
+    years_since_certification,
 )
 
 
@@ -91,3 +92,37 @@ def test_match_recalls_distinguishes_matched_company_from_certified_at_recall():
     result = match_recalls(recall_df, haccp_df)
     assert bool(result.iloc[0]["matched_haccp_company"]) is True
     assert bool(result.iloc[0]["haccp_certified_at_recall"]) is False
+
+
+def test_years_since_certification_uses_most_recent_valid_certificate():
+    lookup = {"갑": [(2010, 2030), (2020, 2030)]}
+    # 2024년 기준 두 인증 모두 유효하지만 최근 발급분은 2020년이다
+    assert years_since_certification(lookup, "갑", 2024) == 4
+
+
+def test_years_since_certification_ignores_expired_certificate():
+    lookup = {"갑": [(2010, 2015)]}
+    assert years_since_certification(lookup, "갑", 2024) is None
+
+
+def test_years_since_certification_ignores_future_certificate():
+    lookup = {"갑": [(2030, 2040)]}
+    assert years_since_certification(lookup, "갑", 2024) is None
+
+
+def test_years_since_certification_unknown_company_is_none():
+    assert years_since_certification({}, "없는업체", 2024) is None
+
+
+def test_match_recalls_adds_years_since_latest_cert_column():
+    haccp_df = pd.DataFrame([
+        {"company": "주식회사 갑", "issuedate": "2020-01-01",
+         "issueenddate": "2500-12-31"},
+    ])
+    recall_df = pd.DataFrame([
+        {"BSSHNM": "(주)갑", "CRET_DTM": "2024-05-01 00:00:00"},
+        {"BSSHNM": "없는업체", "CRET_DTM": "2024-05-01 00:00:00"},
+    ])
+    matched = match_recalls(recall_df, haccp_df)
+    assert matched.loc[0, "years_since_latest_cert"] == 4
+    assert pd.isna(matched.loc[1, "years_since_latest_cert"])

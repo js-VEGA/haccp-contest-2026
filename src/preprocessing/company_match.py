@@ -49,6 +49,18 @@ def was_certified_in_year(lookup: dict, company_key: str, year: int) -> bool:
     return any(start <= year <= end for start, end in lookup.get(company_key, []))
 
 
+def years_since_certification(lookup: dict, company_key: str, year: int):
+    """해당 연도에 유효한 인증 중 가장 최근 발급분 기준 경과 연수.
+
+    한 업체가 여러 인증을 보유할 수 있으므로, 회수 시점에 유효한 인증들 중
+    가장 나중에 발급된 것을 기준으로 삼는다.
+    """
+    valid = [start for start, end in lookup.get(company_key, []) if start <= year <= end]
+    if not valid:
+        return None
+    return int(year - max(valid))
+
+
 def match_recalls(recall_df: pd.DataFrame, haccp_df: pd.DataFrame) -> pd.DataFrame:
     lookup = build_haccp_lookup(haccp_df)
     df = recall_df.copy()
@@ -63,6 +75,11 @@ def match_recalls(recall_df: pd.DataFrame, haccp_df: pd.DataFrame) -> pd.DataFra
     df["haccp_certified_at_recall"] = df.apply(
         lambda r: was_certified_in_year(lookup, r["_key"], r["recall_year"])
         if pd.notna(r["recall_year"]) and r["_key"] != "" else False,
+        axis=1,
+    )
+    df["years_since_latest_cert"] = df.apply(
+        lambda r: years_since_certification(lookup, r["_key"], r["recall_year"])
+        if pd.notna(r["recall_year"]) and r["_key"] != "" else None,
         axis=1,
     )
     return df
