@@ -1,8 +1,11 @@
 import numpy as np
 import pandas as pd
+import pytest
 from src.analysis.stage1b_hazard import (
-    GRADE_ORDER, _group_rare, chi_square_test, deep_dive_report, fit_grade_ordinal,
-    grade_by_certification, hazard_by_certification, ordinal_summary, save_deep_dive,
+    GRADE_ORDER, _crosstab, _group_rare, chi_square_test, deep_dive_report,
+    fit_grade_ordinal, grade_by_certification, hazard_by_certification,
+    hazard_chi2_biological_vs_rest, hazard_chi2_genuine_classes, ordinal_summary,
+    save_deep_dive,
 )
 
 
@@ -91,11 +94,12 @@ def test_deep_dive_report_contains_all_sections(tmp_path):
     df["PRDLST_TYPE"] = "가공식품"
     # 경과기간은 인증업체에만 존재한다. 미인증 행은 None이어야 하고
     # tenure 집계에서 빠져야 한다.
-    df["years_since_cert"] = df["haccp_certified_at_recall"].map({True: 3.0, False: None})
+    df["years_since_latest_cert"] = df["haccp_certified_at_recall"].map({True: 3.0, False: None})
     report = deep_dive_report(df)
     assert report["tenure"]["n"].sum() == 15
     assert set(report) == {
-        "grade_table", "hazard_table", "grade_chi2", "hazard_chi2",
+        "grade_table", "hazard_table", "hazard_coverage", "grade_chi2", "hazard_chi2",
+        "hazard_chi2_genuine_classes", "hazard_chi2_biological_vs_rest",
         "ordinal_raw", "ordinal_controlled", "tenure",
     }
     save_deep_dive(report, str(tmp_path))
@@ -103,3 +107,59 @@ def test_deep_dive_report_contains_all_sections(tmp_path):
     assert (tmp_path / "stage1b_hazard_by_cert.csv").exists()
     assert (tmp_path / "stage1b_tests.csv").exists()
     assert (tmp_path / "stage1b_tenure.csv").exists()
+    assert (tmp_path / "stage1b_hazard_coverage.csv").exists()
+
+
+def test_deep_dive_report_raises_on_missing_certification_column():
+    # deep_dive_report는 company_match.match_recalls()가 생성하는
+    # haccp_certified_at_recall 열을 요구한다. 이 열 없이 넘기는 실수(예: 원본
+    # 회수 DataFrame을 그대로 넘김)는 알아보기 쉬운 오류로 즉시 실패해야 한다.
+    df = pd.DataFrame({"RTRVL_GRDCD_NM": ["1등급"], "RTRVLPRVNS": ["세균 검출"]})
+    with pytest.raises(ValueError, match="haccp_certified_at_recall"):
+        deep_dive_report(df)
+
+
+def test_hazard_chi2_genuine_classes_excludes_labeling_and_other():
+    table = hazard_by_certification(_toy_matched())
+    result = hazard_chi2_genuine_classes(table)
+    # 토이 데이터는 생물학적/물리적만 갖고 있으므로 그대로 재현되어야 한다
+    expected = chi_square_test(table[["uncertified", "certified"]])
+    assert result == expected
+
+
+def test_hazard_chi2_biological_vs_rest_collapses_to_2x2():
+    table = hazard_by_certification(_toy_matched())
+    result = hazard_chi2_biological_vs_rest(table)
+    assert result["dof"] == 1
+    # 손으로 계산: 생물학적(비인증0/인증15) vs 물리적(비인증15/인증0)
+    bio_row = table[table["hazard"] == "생물학적"][["uncertified", "certified"]].iloc[0]
+    assert bio_row["uncertified"] == 0
+    assert bio_row["certified"] == 15
+
+
+def test_crosstab_certified_rate_matches_hand_computed_fraction():
+    # order에 없는 범주(C)는 pd.crosstab이 애초에 관측하지 못해 reindex 후
+    # 전부 NaN이 되고 dropna(how="all")로 걸러진다는 걸 함께 문서화한다 --
+    # .where(total > 0)이 실제로 NaN을 만들어내는 입력은 현재 공개
+    # 인터페이스로는 구성할 수 없으므로, 대신 실제 도달하는 total>0 경로의
+    # 산술이 맞는지 손계산과 대조한다.
+    series = pd.Series(["A", "A", "B", "B", "B"])
+    certified = pd.Series([True, False, True, True, False])
+    out = _crosstab(series, certified, order=["A", "B", "C"])
+    assert "C" not in out[out.columns[0]].to_numpy()
+    row_a = out[out[out.columns[0]] == "A"].iloc[0]
+    row_b = out[out[out.columns[0]] == "B"].iloc[0]
+    # A: uncertified 1, certified 1 -> 1/2. B: uncertified 1, certified 2 -> 2/3.
+    assert row_a["certified_rate"] == pytest.approx(0.5)
+    assert row_b["certified_rate"] == pytest.approx(2 / 3)
+
+
+def test_chi_square_test_matches_hand_computed_statistic():
+    # 2x2 완전 분리 표 [[10, 0], [0, 10]]: 기대빈도는 각 셀 5.0, scipy 기본값인
+    # 예이츠 연속성 보정을 적용하면 카이제곱 = sum((|O-E|-0.5)^2 / E)
+    # = 4 * (4.5^2 / 5) = 16.2 로 손으로 계산된다.
+    table = pd.DataFrame({"uncertified": [10, 0], "certified": [0, 10]})
+    result = chi_square_test(table)
+    assert result["chi2"] == pytest.approx(16.2)
+    assert result["dof"] == 1
+    assert result["n"] == 20
