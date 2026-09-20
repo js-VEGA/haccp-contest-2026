@@ -545,6 +545,9 @@ Expected: FAIL — `ModuleNotFoundError: No module named 'src.preprocessing.haza
 
 - [ ] **Step 3: 구현**
 
+`float("nan")`은 `isinstance(reason, str)`에서 이미 걸러지므로 별도의 `math.isnan` 검사는
+도달할 수 없다. 넣지 않는다.
+
 ```python
 """회수 사유를 HACCP 위해요소 분류 체계로 매핑한다.
 
@@ -556,8 +559,6 @@ HACCP은 생물학적·화학적·물리적 위해요소를 중점관리하는 �
 나타나므로 물리적을 먼저 본다. "검출", "부적합" 같은 범용 단어는 어떤 유형에도
 쓰지 않는다 -- 물질명이나 균종명처럼 유형을 특정하는 표현만 키워드로 쓴다.
 """
-import math
-
 import pandas as pd
 
 HAZARD_LABELS = {
@@ -592,8 +593,6 @@ _RULES = [
 def classify_hazard(reason) -> str:
     if not isinstance(reason, str):
         return "other"
-    if isinstance(reason, float) and math.isnan(reason):
-        return "other"
     for hazard, keywords in _RULES:
         if any(keyword in reason for keyword in keywords):
             return hazard
@@ -610,9 +609,6 @@ def classification_coverage(reasons: pd.Series) -> pd.DataFrame:
         "share": (counts / counts.sum()).to_numpy(),
     })
 ```
-
-`float("nan")`은 `isinstance(reason, str)`에서 이미 걸러지므로 두 번째 검사는 방어적
-중복이다. 그대로 둔다.
 
 - [ ] **Step 4: 테스트 통과 확인**
 
