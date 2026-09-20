@@ -52,6 +52,10 @@ def _fit_kwargs(panel: pd.DataFrame, X: pd.DataFrame, scale, cluster: bool) -> d
     if cluster:
         kwargs["cov_type"] = "cluster"
         kwargs["cov_kwds"] = {"groups": _cluster_groups(panel, X)}
+        # 군집이 16개(시도)뿐이라 정규분포 기준 p-value는 반보수적이다.
+        # statsmodels는 cov_type="cluster"에서도 use_t를 자동으로 켜지
+        # 않으므로 명시적으로 t(G-1) 기준분포를 요청한다.
+        kwargs["use_t"] = True
     return kwargs
 
 
@@ -111,19 +115,35 @@ def specification_table(panel: pd.DataFrame) -> pd.DataFrame:
     """여러 추론 설정의 결과를 나란히 제시한다.
 
     기획서 1부의 논지는 "설정에 따라 결론이 흔들린다"이므로 단일 숫자가
-    아니라 이 표 전체가 산출물이다.
+    아니라 이 표 전체가 산출물이다. 첫 행("Poisson (보정 없음)")은 표준오차를
+    전혀 보정하지 않은, 의도적으로 잘못 설정된(mis-specified) 대조군이다 --
+    실데이터가 과분산돼 있으므로 이 행의 p-value는 낙관적으로 과소평가돼
+    있으며, 아래 행들이 순차적으로 보정을 더할 때 무엇이 달라지는지 보여주기
+    위한 기준선(foil)으로만 존재한다.
+
+    "NegBin (alpha 추정 + 군집-강건)" 행은 이 브랜치의 두 교정(과분산 alpha
+    추정 + 군집-강건 표준오차)을 모두 적용한 행이다. alpha 추정만 적용한
+    바로 위 행은 유의했던 결과가, 군집 보정까지 더하면 유의성을 잃는다 --
+    이는 감추지 않고 그대로 보고한다.
     """
     specs = [
-        ("Poisson (보정 없음)", lambda: fit_poisson(panel)),
-        ("Poisson (준포아송)", lambda: fit_poisson(panel, scale="X2")),
-        ("Poisson (군집-강건, 시도)", lambda: fit_poisson(panel, cluster=True)),
-        ("NegBin (alpha 추정)", lambda: fit_negative_binomial(panel)),
-        ("Poisson (준포아송, 1년 시차)", lambda: fit_poisson(panel, scale="X2", lag=1)),
+        ("Poisson (보정 없음)", 0, False, lambda: fit_poisson(panel)),
+        ("Poisson (준포아송)", 0, False, lambda: fit_poisson(panel, scale="X2")),
+        ("Poisson (군집-강건, 시도)", 0, True, lambda: fit_poisson(panel, cluster=True)),
+        ("NegBin (alpha 추정)", 0, False, lambda: fit_negative_binomial(panel)),
+        ("NegBin (alpha 추정 + 군집-강건)", 0, True,
+         lambda: fit_negative_binomial(panel, cluster=True)),
+        ("Poisson (준포아송, 1년 시차)", 1, False, lambda: fit_poisson(panel, scale="X2", lag=1)),
     ]
     rows = []
-    for name, fit in specs:
+    for name, lag, is_clustered, fit in specs:
         result = fit()
         summary = association_summary(result)
+        if is_clustered:
+            X, _ = build_design_matrix(panel, lag=lag)
+            n_clusters = int(np.unique(_cluster_groups(panel, X)).size)
+        else:
+            n_clusters = pd.NA
         rows.append({
             "spec": name,
             "coef": summary["coef"],
@@ -133,5 +153,6 @@ def specification_table(panel: pd.DataFrame) -> pd.DataFrame:
             "pvalue": summary["pvalue"],
             "irr": summary["irr"],
             "n": int(result.nobs),
+            "n_clusters": n_clusters,
         })
     return pd.DataFrame(rows)
