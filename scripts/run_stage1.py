@@ -35,19 +35,11 @@ def main() -> None:
 
     print("[2/4] Stage 1-A: Poisson/NegBin 연관성(association) 추정...")
     poisson_result = fit_poisson(panel)
-    try:
-        negbin_result = fit_negative_binomial(panel)
-        stage1a_summary = pd.DataFrame([
-            {"model": "poisson", **association_summary(poisson_result)},
-            {"model": "negative_binomial", **association_summary(negbin_result)},
-        ])
-    except ValueError as e:
-        # Data is underdispersed; NB2 not appropriate. Use Poisson only.
-        print(f"Warning: {e}")
-        print("Using Poisson model only.")
-        stage1a_summary = pd.DataFrame([
-            {"model": "poisson", **association_summary(poisson_result)},
-        ])
+    negbin_result = fit_negative_binomial(panel)
+    stage1a_summary = pd.DataFrame([
+        {"model": "poisson", **association_summary(poisson_result)},
+        {"model": "negative_binomial", **association_summary(negbin_result)},
+    ])
     Path_report = Path("outputs/report")
     Path_report.mkdir(parents=True, exist_ok=True)
     stage1a_summary.to_csv(Path_report / "stage1a_summary.csv", index=False)
