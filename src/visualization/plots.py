@@ -32,3 +32,26 @@ def plot_certification_density_trends(panel: pd.DataFrame, out_path: str) -> Non
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out, dpi=150, bbox_inches="tight")
     plt.close(fig)
+
+
+def plot_grade_by_certification(grade_table: pd.DataFrame, out_path: str) -> None:
+    """회수 등급별 HACCP 인증업체 비율. 등급은 1등급(위해 큼)에서
+    3등급(경미) 순이므로, 오른쪽으로 갈수록 비율이 높아지면 인증업체의
+    회수가 덜 심각한 쪽에 몰린다는 뜻이다."""
+    fig, ax = plt.subplots(figsize=(7, 5))
+    ax.bar(grade_table["grade"], grade_table["certified_rate"] * 100)
+    ax.set_xlabel("회수 등급 (1등급: 위해 가장 큼)")
+    ax.set_ylabel("HACCP 인증업체 비율 (%)")
+    ax.set_title("회수 등급별 HACCP 인증업체 비율")
+    for x, rate, n_unc, n_cert in zip(
+        grade_table["grade"], grade_table["certified_rate"],
+        grade_table["uncertified"], grade_table["certified"],
+    ):
+        ax.text(x, rate * 100 + 1, f"{rate * 100:.1f}%\n(n={n_unc + n_cert})",
+                ha="center", va="bottom")
+    ax.set_ylim(0, 100)
+
+    out = Path(out_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out, dpi=150, bbox_inches="tight")
+    plt.close(fig)

@@ -13,3 +13,17 @@ def test_plot_certification_density_trends_creates_file(tmp_path):
     plot_certification_density_trends(panel, str(out_path))
     assert out_path.exists()
     assert out_path.stat().st_size > 0
+
+
+def test_plot_grade_by_certification_creates_file(tmp_path):
+    from src.visualization.plots import plot_grade_by_certification
+    table = pd.DataFrame({
+        "grade": ["1등급", "2등급", "3등급"],
+        "uncertified": [47, 35, 80],
+        "certified": [21, 24, 82],
+        "certified_rate": [0.309, 0.407, 0.506],
+    })
+    out_path = tmp_path / "fig4_grade_by_cert.png"
+    plot_grade_by_certification(table, str(out_path))
+    assert out_path.exists()
+    assert out_path.stat().st_size > 0

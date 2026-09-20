@@ -1,8 +1,8 @@
 import numpy as np
 import pandas as pd
 from src.analysis.stage1b_hazard import (
-    GRADE_ORDER, _group_rare, chi_square_test, fit_grade_ordinal, grade_by_certification,
-    hazard_by_certification, ordinal_summary,
+    GRADE_ORDER, _group_rare, chi_square_test, deep_dive_report, fit_grade_ordinal,
+    grade_by_certification, hazard_by_certification, ordinal_summary, save_deep_dive,
 )
 
 
@@ -84,3 +84,22 @@ def test_fit_grade_ordinal_runs_with_product_type_control():
     summary = ordinal_summary(fit_grade_ordinal(df, control_product_type=True))
     assert np.isfinite(summary["coef"])
     assert summary["n"] == 30
+
+
+def test_deep_dive_report_contains_all_sections(tmp_path):
+    df = _toy_matched()
+    df["PRDLST_TYPE"] = "가공식품"
+    # 경과기간은 인증업체에만 존재한다. 미인증 행은 None이어야 하고
+    # tenure 집계에서 빠져야 한다.
+    df["years_since_cert"] = df["haccp_certified_at_recall"].map({True: 3.0, False: None})
+    report = deep_dive_report(df)
+    assert report["tenure"]["n"].sum() == 15
+    assert set(report) == {
+        "grade_table", "hazard_table", "grade_chi2", "hazard_chi2",
+        "ordinal_raw", "ordinal_controlled", "tenure",
+    }
+    save_deep_dive(report, str(tmp_path))
+    assert (tmp_path / "stage1b_grade_by_cert.csv").exists()
+    assert (tmp_path / "stage1b_hazard_by_cert.csv").exists()
+    assert (tmp_path / "stage1b_tests.csv").exists()
+    assert (tmp_path / "stage1b_tenure.csv").exists()

@@ -55,10 +55,17 @@ def test_main_runs_full_pipeline_and_saves_outputs(tmp_path, monkeypatch):
         {"OCCRNC_AREA": "대구", "OCCRNC_YEAR": "2022", "OCCRNC_MM": "01",
          "OCCRNC_CNT": "3", "PATNT_CNT": "32"},
     ])
+    reasons = ["세균수 기준 규격 부적합", "금속성이물 기준 규격 부적합"]
+    recall_rows = []
+    for grade, n_cert, n_uncert in [("1등급", 1, 3), ("2등급", 2, 2), ("3등급", 3, 1)]:
+        for _ in range(n_cert):
+            recall_rows.append({"BSSHNM": "(주)도야지식품", "RTRVL_GRDCD_NM": grade})
+        for _ in range(n_uncert):
+            recall_rows.append({"BSSHNM": "무인증업체", "RTRVL_GRDCD_NM": grade})
     recall_df = pd.DataFrame([
-        {"BSSHNM": "(주)도야지식품", "CRET_DTM": "2025-01-01 00:00:00"},
-        {"BSSHNM": "(주)신선미식품", "CRET_DTM": "2025-01-01 00:00:00"},
-        {"BSSHNM": "(주)가락푸드", "CRET_DTM": "2025-01-01 00:00:00"},
+        {**row, "CRET_DTM": "2025-01-01 00:00:00", "PRDLST_TYPE": "가공식품",
+         "RTRVLPRVNS": reasons[i % 2]}
+        for i, row in enumerate(recall_rows)
     ])
 
     with patch("scripts.run_stage1.pd.read_parquet",
@@ -69,3 +76,8 @@ def test_main_runs_full_pipeline_and_saves_outputs(tmp_path, monkeypatch):
     assert (tmp_path / "outputs" / "figures" / "fig3_haccp_density_trends.png").exists()
     assert (tmp_path / "outputs" / "report" / "stage1a_summary.csv").exists()
     assert (tmp_path / "outputs" / "report" / "stage1b_summary.csv").exists()
+    assert (tmp_path / "outputs" / "report" / "stage1b_grade_by_cert.csv").exists()
+    assert (tmp_path / "outputs" / "report" / "stage1b_hazard_by_cert.csv").exists()
+    assert (tmp_path / "outputs" / "report" / "stage1b_tests.csv").exists()
+    assert (tmp_path / "outputs" / "report" / "stage1b_tenure.csv").exists()
+    assert (tmp_path / "outputs" / "figures" / "fig4_grade_by_cert.png").exists()

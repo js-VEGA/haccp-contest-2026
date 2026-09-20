@@ -3,6 +3,8 @@
 분모(전체 식품업체 중 인증업체 비율)가 없어도 성립하는 비교다. "인증업체가
 회수를 더 당하는가"가 아니라 "회수당할 때 무엇이 다른가"를 묻기 때문이다.
 """
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 from scipy import stats
@@ -91,3 +93,54 @@ def ordinal_summary(result) -> dict:
         "odds_ratio": float(np.exp(coef)),
         "n": int(result.nobs),
     }
+
+
+TENURE_BINS = [-0.01, 2, 5, 1000]
+TENURE_LABELS = ["0-2년", "3-5년", "6년 이상"]
+
+
+def _tenure_table(matched: pd.DataFrame) -> pd.DataFrame:
+    df = matched[
+        matched["RTRVL_GRDCD_NM"].isin(GRADE_ORDER)
+        & matched["years_since_cert"].notna()
+    ].copy()
+    if df.empty:
+        return pd.DataFrame(columns=["tenure", "n", "mean_grade"])
+    df["tenure"] = pd.cut(df["years_since_cert"], bins=TENURE_BINS, labels=TENURE_LABELS)
+    df["grade_num"] = df["RTRVL_GRDCD_NM"].map({g: i + 1 for i, g in enumerate(GRADE_ORDER)})
+    grouped = df.groupby("tenure", observed=False)["grade_num"]
+    return pd.DataFrame({
+        "tenure": TENURE_LABELS,
+        "n": grouped.count().reindex(TENURE_LABELS).fillna(0).astype(int).to_numpy(),
+        "mean_grade": grouped.mean().reindex(TENURE_LABELS).to_numpy(),
+    })
+
+
+def deep_dive_report(matched: pd.DataFrame) -> dict:
+    grade_table = grade_by_certification(matched)
+    hazard_table = hazard_by_certification(matched)
+    return {
+        "grade_table": grade_table,
+        "hazard_table": hazard_table,
+        "grade_chi2": chi_square_test(grade_table[["uncertified", "certified"]]),
+        "hazard_chi2": chi_square_test(hazard_table[["uncertified", "certified"]]),
+        "ordinal_raw": ordinal_summary(
+            fit_grade_ordinal(matched, control_product_type=False)),
+        "ordinal_controlled": ordinal_summary(
+            fit_grade_ordinal(matched, control_product_type=True)),
+        "tenure": _tenure_table(matched),
+    }
+
+
+def save_deep_dive(report: dict, out_dir: str = "outputs/report") -> None:
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    report["grade_table"].to_csv(out / "stage1b_grade_by_cert.csv", index=False)
+    report["hazard_table"].to_csv(out / "stage1b_hazard_by_cert.csv", index=False)
+    report["tenure"].to_csv(out / "stage1b_tenure.csv", index=False)
+    pd.DataFrame([
+        {"test": "grade_chi2", **report["grade_chi2"]},
+        {"test": "hazard_chi2", **report["hazard_chi2"]},
+        {"test": "ordinal_raw", **report["ordinal_raw"]},
+        {"test": "ordinal_controlled", **report["ordinal_controlled"]},
+    ]).to_csv(out / "stage1b_tests.csv", index=False)
