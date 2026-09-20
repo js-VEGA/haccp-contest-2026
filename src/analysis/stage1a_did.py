@@ -39,9 +39,27 @@ def fit_poisson(panel: pd.DataFrame):
     return GLM(y, X, family=Poisson()).fit()
 
 
-def fit_negative_binomial(panel: pd.DataFrame):
+def estimate_nb_alpha(panel: pd.DataFrame) -> float:
+    """Cameron-Trivedi NB2 보조회귀로 음이항 분산모수를 추정한다.
+
+    statsmodels의 GLM NegativeBinomial 족은 alpha를 추정하지 않고 기본값
+    1.0을 쓴다. 실데이터에서 이 값은 크게 과대설정되어 신뢰구간을 부풀린다.
+    """
+    poisson_result = fit_poisson(panel)
+    _, y = build_design_matrix(panel)
+    mu = poisson_result.fittedvalues
+    numerator = (((y - mu) ** 2 - y) / mu * mu).sum()
+    denominator = (mu ** 2).sum()
+    alpha = float(numerator / denominator)
+    # Ensure alpha is positive (can be negative when Poisson fit is very good)
+    return max(alpha, 1e-6)
+
+
+def fit_negative_binomial(panel: pd.DataFrame, alpha: float | None = None):
+    if alpha is None:
+        alpha = estimate_nb_alpha(panel)
     X, y = build_design_matrix(panel)
-    return GLM(y, X, family=NegativeBinomial()).fit()
+    return GLM(y, X, family=NegativeBinomial(alpha=alpha)).fit()
 
 
 def association_summary(result) -> dict:

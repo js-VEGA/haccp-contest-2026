@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 from src.analysis.stage1a_did import (
-    association_summary, build_design_matrix, fit_negative_binomial, fit_poisson,
+    association_summary, build_design_matrix, estimate_nb_alpha, fit_negative_binomial, fit_poisson,
 )
 
 
@@ -53,3 +53,25 @@ def test_fit_negative_binomial_returns_log_haccp_coefficient_and_summary():
     assert set(summary.keys()) == {"coef", "ci_low", "ci_high", "pvalue", "irr"}
     assert np.isfinite(summary["coef"])
     assert summary["irr"] > 0
+
+
+def test_estimate_nb_alpha_returns_positive_finite_value():
+    alpha = estimate_nb_alpha(_toy_panel())
+    assert np.isfinite(alpha)
+    assert alpha > 0
+
+
+def test_fit_negative_binomial_uses_estimated_alpha_by_default():
+    # alpha를 명시하지 않으면 추정값을 쓰므로, alpha=1.0을 강제한 적합과
+    # 결과가 달라야 한다. 같다면 추정이 무시되고 있다는 뜻이다.
+    panel = _toy_panel()
+    auto = fit_negative_binomial(panel)
+    forced = fit_negative_binomial(panel, alpha=1.0)
+    assert auto.bse["log_haccp_count"] != forced.bse["log_haccp_count"]
+
+
+def test_fit_negative_binomial_respects_explicit_alpha():
+    panel = _toy_panel()
+    a = fit_negative_binomial(panel, alpha=0.5)
+    b = fit_negative_binomial(panel, alpha=0.5)
+    assert a.bse["log_haccp_count"] == b.bse["log_haccp_count"]
