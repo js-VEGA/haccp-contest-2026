@@ -34,9 +34,23 @@ def build_design_matrix(panel: pd.DataFrame):
     return X, y
 
 
-def fit_poisson(panel: pd.DataFrame):
+def _cluster_groups(panel: pd.DataFrame, X: pd.DataFrame):
+    return panel.loc[X.index, "sido"].astype("category").cat.codes.to_numpy()
+
+
+def _fit_kwargs(panel: pd.DataFrame, X: pd.DataFrame, scale, cluster: bool) -> dict:
+    kwargs = {}
+    if scale is not None:
+        kwargs["scale"] = scale
+    if cluster:
+        kwargs["cov_type"] = "cluster"
+        kwargs["cov_kwds"] = {"groups": _cluster_groups(panel, X)}
+    return kwargs
+
+
+def fit_poisson(panel: pd.DataFrame, *, scale=None, cluster: bool = False):
     X, y = build_design_matrix(panel)
-    return GLM(y, X, family=Poisson()).fit()
+    return GLM(y, X, family=Poisson()).fit(**_fit_kwargs(panel, X, scale, cluster))
 
 
 def estimate_nb_alpha(panel: pd.DataFrame) -> float:
@@ -64,11 +78,14 @@ def estimate_nb_alpha(panel: pd.DataFrame) -> float:
     return alpha
 
 
-def fit_negative_binomial(panel: pd.DataFrame, alpha: float | None = None):
+def fit_negative_binomial(panel: pd.DataFrame, alpha: float | None = None,
+                          *, cluster: bool = False):
     if alpha is None:
         alpha = estimate_nb_alpha(panel)
     X, y = build_design_matrix(panel)
-    return GLM(y, X, family=NegativeBinomial(alpha=alpha)).fit()
+    return GLM(y, X, family=NegativeBinomial(alpha=alpha)).fit(
+        **_fit_kwargs(panel, X, None, cluster)
+    )
 
 
 def association_summary(result) -> dict:

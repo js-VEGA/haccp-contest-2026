@@ -102,3 +102,29 @@ def test_estimate_nb_alpha_raises_on_underdispersed_data():
     # The function must raise ValueError, not silently clamp to 1e-6.
     with pytest.raises(ValueError, match="underdispersed"):
         estimate_nb_alpha(_toy_panel())
+
+
+def test_fit_poisson_quasi_scale_widens_standard_errors():
+    panel = _toy_panel()
+    naive = fit_poisson(panel)
+    quasi = fit_poisson(panel, scale="X2")
+    assert quasi.params["log_haccp_count"] == pytest.approx(
+        naive.params["log_haccp_count"]
+    )
+    assert quasi.bse["log_haccp_count"] != naive.bse["log_haccp_count"]
+
+
+def test_fit_poisson_cluster_changes_standard_errors_not_coefficients():
+    panel = _toy_panel()
+    naive = fit_poisson(panel)
+    clustered = fit_poisson(panel, cluster=True)
+    assert clustered.params["log_haccp_count"] == pytest.approx(
+        naive.params["log_haccp_count"]
+    )
+    assert clustered.bse["log_haccp_count"] != naive.bse["log_haccp_count"]
+
+
+def test_fit_negative_binomial_accepts_cluster():
+    panel = _overdispersed_panel()
+    result = fit_negative_binomial(panel, cluster=True)
+    assert np.isfinite(result.bse["log_haccp_count"])
