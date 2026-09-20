@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+import pytest
 from src.analysis.stage1a_did import (
     association_summary, build_design_matrix, estimate_nb_alpha, fit_negative_binomial, fit_poisson,
 )
@@ -8,6 +9,24 @@ from src.analysis.stage1a_did import (
 def _toy_panel():
     counts = {"서울": [100, 150, 200, 250], "부산": [80, 90, 95, 100], "대구": [50, 55, 60, 65]}
     patients = {"서울": [30, 25, 20, 15], "부산": [40, 38, 36, 34], "대구": [45, 44, 43, 42]}
+    rows = []
+    for sido in ["서울", "부산", "대구"]:
+        for i, year in enumerate([2020, 2021, 2022, 2023]):
+            rows.append({
+                "sido": sido, "year": year,
+                "haccp_count": counts[sido][i],
+                "patients": patients[sido][i],
+                "cases": patients[sido][i] // 2,
+            })
+    return pd.DataFrame(rows)
+
+
+def _overdispersed_panel():
+    # Data generated from negative_binomial distribution (numpy seed=42)
+    # with high variance relative to mean, indicating true overdispersion.
+    # Cameron-Trivedi estimate for this data: alpha=0.029679
+    counts = {"서울": [104, 107, 78, 63], "부산": [85, 64, 149, 89], "대구": [124, 102, 126, 120]}
+    patients = {"서울": [102, 156, 169, 92], "부산": [192, 144, 114, 105], "대구": [92, 140, 172, 133]}
     rows = []
     for sido in ["서울", "부산", "대구"]:
         for i, year in enumerate([2020, 2021, 2022, 2023]):
@@ -47,7 +66,8 @@ def test_fit_poisson_returns_log_haccp_coefficient_and_summary():
 
 
 def test_fit_negative_binomial_returns_log_haccp_coefficient_and_summary():
-    result = fit_negative_binomial(_toy_panel())
+    # Use explicit alpha since _toy_panel() is underdispersed and would raise ValueError
+    result = fit_negative_binomial(_toy_panel(), alpha=0.5)
     assert "log_haccp_count" in result.params.index
     summary = association_summary(result)
     assert set(summary.keys()) == {"coef", "ci_low", "ci_high", "pvalue", "irr"}
@@ -56,7 +76,7 @@ def test_fit_negative_binomial_returns_log_haccp_coefficient_and_summary():
 
 
 def test_estimate_nb_alpha_returns_positive_finite_value():
-    alpha = estimate_nb_alpha(_toy_panel())
+    alpha = estimate_nb_alpha(_overdispersed_panel())
     assert np.isfinite(alpha)
     assert alpha > 0
 
@@ -64,7 +84,7 @@ def test_estimate_nb_alpha_returns_positive_finite_value():
 def test_fit_negative_binomial_uses_estimated_alpha_by_default():
     # alpha를 명시하지 않으면 추정값을 쓰므로, alpha=1.0을 강제한 적합과
     # 결과가 달라야 한다. 같다면 추정이 무시되고 있다는 뜻이다.
-    panel = _toy_panel()
+    panel = _overdispersed_panel()
     auto = fit_negative_binomial(panel)
     forced = fit_negative_binomial(panel, alpha=1.0)
     assert auto.bse["log_haccp_count"] != forced.bse["log_haccp_count"]
@@ -75,3 +95,10 @@ def test_fit_negative_binomial_respects_explicit_alpha():
     a = fit_negative_binomial(panel, alpha=0.5)
     b = fit_negative_binomial(panel, alpha=0.5)
     assert a.bse["log_haccp_count"] == b.bse["log_haccp_count"]
+
+
+def test_estimate_nb_alpha_raises_on_underdispersed_data():
+    # _toy_panel() is underdispersed (raw Cameron-Trivedi estimate: -0.0262).
+    # The function must raise ValueError, not silently clamp to 1e-6.
+    with pytest.raises(ValueError, match="underdispersed"):
+        estimate_nb_alpha(_toy_panel())

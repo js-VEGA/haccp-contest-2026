@@ -44,6 +44,10 @@ def estimate_nb_alpha(panel: pd.DataFrame) -> float:
 
     statsmodels의 GLM NegativeBinomial 족은 alpha를 추정하지 않고 기본값
     1.0을 쓴다. 실데이터에서 이 값은 크게 과대설정되어 신뢰구간을 부풀린다.
+
+    Raises:
+        ValueError: 데이터가 Poisson 모형 대비 과소산포(underdispersed)인 경우.
+        이는 NB2 모형이 적절하지 않음을 의미한다.
     """
     poisson_result = fit_poisson(panel)
     _, y = build_design_matrix(panel)
@@ -51,8 +55,13 @@ def estimate_nb_alpha(panel: pd.DataFrame) -> float:
     numerator = (((y - mu) ** 2 - y) / mu * mu).sum()
     denominator = (mu ** 2).sum()
     alpha = float(numerator / denominator)
-    # Ensure alpha is positive (can be negative when Poisson fit is very good)
-    return max(alpha, 1e-6)
+    if alpha <= 0:
+        raise ValueError(
+            "Data is underdispersed relative to Poisson model (alpha <= 0). "
+            "The negative binomial NB2 dispersion parameter is not identified. "
+            "Poisson model or a different distributional assumption may be more appropriate."
+        )
+    return alpha
 
 
 def fit_negative_binomial(panel: pd.DataFrame, alpha: float | None = None):
