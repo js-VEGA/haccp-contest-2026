@@ -9,13 +9,56 @@ def test_main_runs_full_pipeline_and_saves_outputs(tmp_path, monkeypatch):
     haccp_df = pd.DataFrame([
         {"company": "(주)도야지식품", "area1": "서울특별시",
          "issuedate": "2015-01-01", "issueenddate": "2030-01-01"},
+        {"company": "(주)신선미식품", "area1": "서울특별시",
+         "issuedate": "2015-01-01", "issueenddate": "2030-01-01"},
+        {"company": "(주)가락푸드", "area1": "부산광역시",
+         "issuedate": "2015-01-01", "issueenddate": "2030-01-01"},
+        {"company": "(주)동산음식", "area1": "부산광역시",
+         "issuedate": "2015-01-01", "issueenddate": "2030-01-01"},
+        {"company": "(주)대구한식", "area1": "대구광역시",
+         "issuedate": "2015-01-01", "issueenddate": "2030-01-01"},
+        {"company": "(주)경북식품", "area1": "대구광역시",
+         "issuedate": "2015-01-01", "issueenddate": "2030-01-01"},
     ])
     fp_df = pd.DataFrame([
-        {"OCCRNC_AREA": "서울", "OCCRNC_YEAR": "2020", "OCCRNC_MM": "05",
-         "OCCRNC_CNT": "3", "PATNT_CNT": "30"},
+        # 서울: mix of normal cases and outbreaks
+        {"OCCRNC_AREA": "서울", "OCCRNC_YEAR": "2020", "OCCRNC_MM": "03",
+         "OCCRNC_CNT": "2", "PATNT_CNT": "18"},
+        {"OCCRNC_AREA": "서울", "OCCRNC_YEAR": "2020", "OCCRNC_MM": "07",
+         "OCCRNC_CNT": "15", "PATNT_CNT": "450"},
+        {"OCCRNC_AREA": "서울", "OCCRNC_YEAR": "2021", "OCCRNC_MM": "05",
+         "OCCRNC_CNT": "3", "PATNT_CNT": "25"},
+        {"OCCRNC_AREA": "서울", "OCCRNC_YEAR": "2021", "OCCRNC_MM": "09",
+         "OCCRNC_CNT": "12", "PATNT_CNT": "520"},
+        {"OCCRNC_AREA": "서울", "OCCRNC_YEAR": "2022", "OCCRNC_MM": "02",
+         "OCCRNC_CNT": "2", "PATNT_CNT": "20"},
+        # 부산: mix of normal cases and outbreaks
+        {"OCCRNC_AREA": "부산", "OCCRNC_YEAR": "2020", "OCCRNC_MM": "04",
+         "OCCRNC_CNT": "1", "PATNT_CNT": "15"},
+        {"OCCRNC_AREA": "부산", "OCCRNC_YEAR": "2020", "OCCRNC_MM": "08",
+         "OCCRNC_CNT": "14", "PATNT_CNT": "480"},
+        {"OCCRNC_AREA": "부산", "OCCRNC_YEAR": "2021", "OCCRNC_MM": "06",
+         "OCCRNC_CNT": "2", "PATNT_CNT": "22"},
+        {"OCCRNC_AREA": "부산", "OCCRNC_YEAR": "2021", "OCCRNC_MM": "10",
+         "OCCRNC_CNT": "10", "PATNT_CNT": "380"},
+        {"OCCRNC_AREA": "부산", "OCCRNC_YEAR": "2022", "OCCRNC_MM": "03",
+         "OCCRNC_CNT": "3", "PATNT_CNT": "28"},
+        # 대구: mix of normal cases and outbreaks
+        {"OCCRNC_AREA": "대구", "OCCRNC_YEAR": "2020", "OCCRNC_MM": "02",
+         "OCCRNC_CNT": "2", "PATNT_CNT": "17"},
+        {"OCCRNC_AREA": "대구", "OCCRNC_YEAR": "2020", "OCCRNC_MM": "09",
+         "OCCRNC_CNT": "11", "PATNT_CNT": "420"},
+        {"OCCRNC_AREA": "대구", "OCCRNC_YEAR": "2021", "OCCRNC_MM": "04",
+         "OCCRNC_CNT": "1", "PATNT_CNT": "12"},
+        {"OCCRNC_AREA": "대구", "OCCRNC_YEAR": "2021", "OCCRNC_MM": "08",
+         "OCCRNC_CNT": "13", "PATNT_CNT": "550"},
+        {"OCCRNC_AREA": "대구", "OCCRNC_YEAR": "2022", "OCCRNC_MM": "01",
+         "OCCRNC_CNT": "3", "PATNT_CNT": "32"},
     ])
     recall_df = pd.DataFrame([
         {"BSSHNM": "(주)도야지식품", "CRET_DTM": "2025-01-01 00:00:00"},
+        {"BSSHNM": "(주)신선미식품", "CRET_DTM": "2025-01-01 00:00:00"},
+        {"BSSHNM": "(주)가락푸드", "CRET_DTM": "2025-01-01 00:00:00"},
     ])
 
     with patch("scripts.run_stage1.pd.read_parquet",
