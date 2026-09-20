@@ -13,9 +13,7 @@ import pandas as pd  # noqa: E402
 
 from src.preprocessing.build_panel import build_panel, save as save_panel  # noqa: E402
 from src.preprocessing.company_match import match_recalls  # noqa: E402
-from src.analysis.stage1a_did import (  # noqa: E402
-    association_summary, fit_poisson, fit_negative_binomial,
-)
+from src.analysis.stage1a_did import specification_table  # noqa: E402
 from src.analysis.stage1b_representation import summarize, save_report  # noqa: E402
 from src.visualization.plots import plot_certification_density_trends  # noqa: E402
 
@@ -33,13 +31,8 @@ def main() -> None:
     panel = build_panel(haccp_df, fp_df)
     save_panel(panel)
 
-    print("[2/4] Stage 1-A: Poisson/NegBin 연관성(association) 추정...")
-    poisson_result = fit_poisson(panel)
-    negbin_result = fit_negative_binomial(panel)
-    stage1a_summary = pd.DataFrame([
-        {"model": "poisson", **association_summary(poisson_result)},
-        {"model": "negative_binomial", **association_summary(negbin_result)},
-    ])
+    print("[2/4] Stage 1-A: 설정 비교표(Poisson/NegBin, 시차 포함) 산출...")
+    stage1a_summary = specification_table(panel)
     Path_report = Path("outputs/report")
     Path_report.mkdir(parents=True, exist_ok=True)
     stage1a_summary.to_csv(Path_report / "stage1a_summary.csv", index=False)

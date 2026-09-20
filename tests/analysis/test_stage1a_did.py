@@ -3,6 +3,7 @@ import pandas as pd
 import pytest
 from src.analysis.stage1a_did import (
     association_summary, build_design_matrix, estimate_nb_alpha, fit_negative_binomial, fit_poisson,
+    specification_table,
 )
 
 
@@ -15,6 +16,7 @@ def _toy_panel():
             rows.append({
                 "sido": sido, "year": year,
                 "haccp_count": counts[sido][i],
+                "haccp_count_prev": counts[sido][i - 1] if i > 0 else None,
                 "patients": patients[sido][i],
                 "cases": patients[sido][i] // 2,
             })
@@ -33,6 +35,7 @@ def _overdispersed_panel():
             rows.append({
                 "sido": sido, "year": year,
                 "haccp_count": counts[sido][i],
+                "haccp_count_prev": counts[sido][i - 1] if i > 0 else None,
                 "patients": patients[sido][i],
                 "cases": patients[sido][i] // 2,
             })
@@ -128,3 +131,29 @@ def test_fit_negative_binomial_accepts_cluster():
     panel = _overdispersed_panel()
     result = fit_negative_binomial(panel, cluster=True)
     assert np.isfinite(result.bse["log_haccp_count"])
+
+
+def test_build_design_matrix_lag_uses_previous_year_and_drops_first_year():
+    X, y = build_design_matrix(_toy_panel(), lag=1)
+    # 시도 3개 x 첫 연도 1개 = 3행이 빠진다
+    assert len(X) == len(y) == 9
+
+
+def test_build_design_matrix_rejects_unsupported_lag():
+    with pytest.raises(ValueError):
+        build_design_matrix(_toy_panel(), lag=2)
+
+
+def test_specification_table_lists_all_specifications():
+    # _toy_panel() is underdispersed and would make the NegBin (alpha 추정)
+    # specification raise ValueError, so this uses _overdispersed_panel()
+    # instead. It has the same 3 sido x 4 year shape, so the lag
+    # specification's expected n == 9 still holds.
+    table = specification_table(_overdispersed_panel())
+    assert list(table.columns) == [
+        "spec", "coef", "se", "ci_low", "ci_high", "pvalue", "irr", "n"
+    ]
+    assert len(table) == 5
+    assert table["coef"].notna().all()
+    # 시차 설정은 첫 연도가 빠지므로 관측치가 더 적어야 한다
+    assert table.loc[table["spec"].str.contains("시차"), "n"].iloc[0] == 9

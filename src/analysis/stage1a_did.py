@@ -21,11 +21,18 @@ from statsmodels.genmod.families import NegativeBinomial, Poisson
 from statsmodels.genmod.generalized_linear_model import GLM
 
 
-def build_design_matrix(panel: pd.DataFrame):
+def build_design_matrix(panel: pd.DataFrame, lag: int = 0):
     df = panel.copy()
     # log1p: 인증업체수가 0인 시도x연도 셀에서도 -inf가 발생하지 않도록 한다
     # (실데이터에서는 최솟값이 8이라 영향이 미미하지만, 방어적으로 사용).
-    df["log_haccp_count"] = np.log1p(df["haccp_count"])
+    if lag == 0:
+        source = df["haccp_count"]
+    elif lag == 1:
+        source = df["haccp_count_prev"]
+    else:
+        raise ValueError(f"지원하지 않는 시차: {lag} (0 또는 1만 가능)")
+    df["log_haccp_count"] = np.log1p(source)
+    df = df[df["log_haccp_count"].notna()]
     sido_dummies = pd.get_dummies(df["sido"], prefix="sido", drop_first=True)
     year_dummies = pd.get_dummies(df["year"], prefix="year", drop_first=True)
     X = pd.concat([df[["log_haccp_count"]], sido_dummies, year_dummies], axis=1).astype(float)
@@ -48,12 +55,12 @@ def _fit_kwargs(panel: pd.DataFrame, X: pd.DataFrame, scale, cluster: bool) -> d
     return kwargs
 
 
-def fit_poisson(panel: pd.DataFrame, *, scale=None, cluster: bool = False):
-    X, y = build_design_matrix(panel)
+def fit_poisson(panel: pd.DataFrame, *, scale=None, cluster: bool = False, lag: int = 0):
+    X, y = build_design_matrix(panel, lag=lag)
     return GLM(y, X, family=Poisson()).fit(**_fit_kwargs(panel, X, scale, cluster))
 
 
-def estimate_nb_alpha(panel: pd.DataFrame) -> float:
+def estimate_nb_alpha(panel: pd.DataFrame, lag: int = 0) -> float:
     """Cameron-Trivedi NB2 보조회귀로 음이항 분산모수를 추정한다.
 
     statsmodels의 GLM NegativeBinomial 족은 alpha를 추정하지 않고 기본값
@@ -63,8 +70,8 @@ def estimate_nb_alpha(panel: pd.DataFrame) -> float:
         ValueError: 데이터가 Poisson 모형 대비 과소산포(underdispersed)인 경우.
         이는 NB2 모형이 적절하지 않음을 의미한다.
     """
-    poisson_result = fit_poisson(panel)
-    _, y = build_design_matrix(panel)
+    poisson_result = fit_poisson(panel, lag=lag)
+    _, y = build_design_matrix(panel, lag=lag)
     mu = poisson_result.fittedvalues
     numerator = (((y - mu) ** 2 - y) / mu * mu).sum()
     denominator = (mu ** 2).sum()
@@ -79,10 +86,10 @@ def estimate_nb_alpha(panel: pd.DataFrame) -> float:
 
 
 def fit_negative_binomial(panel: pd.DataFrame, alpha: float | None = None,
-                          *, cluster: bool = False):
+                          *, cluster: bool = False, lag: int = 0):
     if alpha is None:
-        alpha = estimate_nb_alpha(panel)
-    X, y = build_design_matrix(panel)
+        alpha = estimate_nb_alpha(panel, lag=lag)
+    X, y = build_design_matrix(panel, lag=lag)
     return GLM(y, X, family=NegativeBinomial(alpha=alpha)).fit(
         **_fit_kwargs(panel, X, None, cluster)
     )
@@ -98,3 +105,33 @@ def association_summary(result) -> dict:
         "pvalue": float(result.pvalues["log_haccp_count"]),
         "irr": float(np.exp(coef)),
     }
+
+
+def specification_table(panel: pd.DataFrame) -> pd.DataFrame:
+    """여러 추론 설정의 결과를 나란히 제시한다.
+
+    기획서 1부의 논지는 "설정에 따라 결론이 흔들린다"이므로 단일 숫자가
+    아니라 이 표 전체가 산출물이다.
+    """
+    specs = [
+        ("Poisson (보정 없음)", lambda: fit_poisson(panel)),
+        ("Poisson (준포아송)", lambda: fit_poisson(panel, scale="X2")),
+        ("Poisson (군집-강건, 시도)", lambda: fit_poisson(panel, cluster=True)),
+        ("NegBin (alpha 추정)", lambda: fit_negative_binomial(panel)),
+        ("Poisson (준포아송, 1년 시차)", lambda: fit_poisson(panel, scale="X2", lag=1)),
+    ]
+    rows = []
+    for name, fit in specs:
+        result = fit()
+        summary = association_summary(result)
+        rows.append({
+            "spec": name,
+            "coef": summary["coef"],
+            "se": float(result.bse["log_haccp_count"]),
+            "ci_low": summary["ci_low"],
+            "ci_high": summary["ci_high"],
+            "pvalue": summary["pvalue"],
+            "irr": summary["irr"],
+            "n": int(result.nobs),
+        })
+    return pd.DataFrame(rows)
