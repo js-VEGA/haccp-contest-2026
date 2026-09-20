@@ -77,7 +77,7 @@ def match_recalls(recall_df: pd.DataFrame, haccp_df: pd.DataFrame) -> pd.DataFra
         if pd.notna(r["recall_year"]) and r["_key"] != "" else False,
         axis=1,
     )
-    df["years_since_cert"] = df.apply(
+    df["years_since_latest_cert"] = df.apply(
         lambda r: years_since_certification(lookup, r["_key"], r["recall_year"])
         if pd.notna(r["recall_year"]) and r["_key"] != "" else None,
         axis=1,

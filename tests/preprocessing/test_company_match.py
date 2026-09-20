@@ -114,7 +114,7 @@ def test_years_since_certification_unknown_company_is_none():
     assert years_since_certification({}, "없는업체", 2024) is None
 
 
-def test_match_recalls_adds_years_since_cert_column():
+def test_match_recalls_adds_years_since_latest_cert_column():
     haccp_df = pd.DataFrame([
         {"company": "주식회사 갑", "issuedate": "2020-01-01",
          "issueenddate": "2500-12-31"},
@@ -124,5 +124,5 @@ def test_match_recalls_adds_years_since_cert_column():
         {"BSSHNM": "없는업체", "CRET_DTM": "2024-05-01 00:00:00"},
     ])
     matched = match_recalls(recall_df, haccp_df)
-    assert matched.loc[0, "years_since_cert"] == 4
-    assert pd.isna(matched.loc[1, "years_since_cert"])
+    assert matched.loc[0, "years_since_latest_cert"] == 4
+    assert pd.isna(matched.loc[1, "years_since_latest_cert"])
