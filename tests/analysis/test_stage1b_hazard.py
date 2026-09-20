@@ -1,6 +1,8 @@
+import numpy as np
 import pandas as pd
 from src.analysis.stage1b_hazard import (
-    GRADE_ORDER, chi_square_test, grade_by_certification, hazard_by_certification,
+    GRADE_ORDER, _group_rare, chi_square_test, fit_grade_ordinal, grade_by_certification,
+    hazard_by_certification, ordinal_summary,
 )
 
 
@@ -47,3 +49,38 @@ def test_chi_square_test_reports_statistic_and_pvalue():
     assert result["n"] == 30
     assert result["dof"] == 2
     assert 0.0 <= result["pvalue"] <= 1.0
+
+
+def test_group_rare_merges_categories_below_threshold():
+    series = pd.Series(["가공식품"] * 12 + ["희귀품목"] * 3)
+    grouped = _group_rare(series, minimum=10)
+    assert set(grouped) == {"가공식품", "기타"}
+    assert (grouped == "기타").sum() == 3
+
+
+def test_group_rare_keeps_categories_at_threshold():
+    series = pd.Series(["가공식품"] * 10 + ["축산물"] * 10)
+    grouped = _group_rare(series, minimum=10)
+    assert set(grouped) == {"가공식품", "축산물"}
+
+
+def test_fit_grade_ordinal_returns_certification_coefficient():
+    df = _toy_matched()
+    df["PRDLST_TYPE"] = "가공식품"
+    result = fit_grade_ordinal(df, control_product_type=False)
+    summary = ordinal_summary(result)
+    assert set(summary) == {"coef", "ci_low", "ci_high", "pvalue", "odds_ratio", "n"}
+    assert summary["n"] == 30
+    # 토이 데이터는 인증일수록 등급 숫자가 커지도록(=덜 심각) 구성했다
+    assert summary["coef"] > 0
+    assert summary["odds_ratio"] > 1
+
+
+def test_fit_grade_ordinal_runs_with_product_type_control():
+    df = _toy_matched()
+    # 등급·인증여부와 교락되지 않도록 번갈아 배정한다. 블록으로 배정하면
+    # 품목이 등급과 거의 일치해버려 적합이 불안정해진다.
+    df["PRDLST_TYPE"] = ["가공식품", "축산물"] * 15
+    summary = ordinal_summary(fit_grade_ordinal(df, control_product_type=True))
+    assert np.isfinite(summary["coef"])
+    assert summary["n"] == 30
